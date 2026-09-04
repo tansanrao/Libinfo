@@ -275,6 +275,11 @@ _fsi_validation_path(int vtype)
 static void
 _fsi_get_validation(si_mod_t *si, int vtype, const char *path, FILE *f, uint64_t *a, uint64_t *b)
 {
+#if defined(XNU_ON_PI)
+	/* The standalone account backend reads files anew on every lookup. */
+	if (a) *a = 0;
+	if (b) *b = 0;
+#else
 	struct stat sb;
 	file_si_private_t *pp;
 	uint32_t peek, bit;
@@ -340,11 +345,15 @@ _fsi_get_validation(si_mod_t *si, int vtype, const char *path, FILE *f, uint64_t
 			}
 		}
 	}
+#endif
 }
 
 static int
 _fsi_validate(si_mod_t *si, int cat, uint64_t va, uint64_t vb)
 {
+#if defined(XNU_ON_PI)
+	return 0; /* No cached records in the standalone backend. */
+#else
 #if !(TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR)
 	struct stat sb;
 	const char *path;
@@ -456,6 +465,7 @@ _fsi_validate(si_mod_t *si, int cat, uint64_t va, uint64_t vb)
 #endif
 
 	return 1;
+#endif
 }
 
 /* netgroup support */
@@ -2434,6 +2444,7 @@ si_module_static_file(void)
 
 		.sim_grouplist = &file_grouplist,
 
+#if !defined(XNU_ON_PI)
 		.sim_netgroup_byname = &file_netgroup_byname,
 		.sim_in_netgroup = &file_in_netgroup,
 
@@ -2473,10 +2484,12 @@ si_module_static_file(void)
 
 		/* no nameinfo support */
 		.sim_nameinfo = NULL,
+#endif
 	};
 
 	static si_mod_t si =
 	{
+		.name = "file",
 		.vers = 1,
 		.refcount = 1,
 		.flags = SI_MOD_FLAG_STATIC,
@@ -2485,6 +2498,8 @@ si_module_static_file(void)
 		.vtable = &file_vtable,
 	};
 
+
+#if !defined(XNU_ON_PI)
 	static dispatch_once_t once;
 
 	dispatch_once(&once, ^{
@@ -2502,5 +2517,6 @@ si_module_static_file(void)
 		si.private = pp;
 	});
 
+#endif
 	return (si_mod_t *)&si;
 }
